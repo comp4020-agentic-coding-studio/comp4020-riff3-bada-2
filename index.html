@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Put it in the middle. The model still has it. The model still misses it.</title>
+    <title>The fact is in the prompt. The model still misses it.</title>
     <meta
       name="description"
       content="An interactive explainer of the 'lost in the middle' effect: why facts placed in the middle of a long AI context are recalled far less reliably than facts at the start or end."
@@ -17,92 +17,199 @@
       </nav>
     </header>
     <main>
-      <h1>Put it in the middle. The model still has it. The model still misses it.</h1>
+      <h1>The fact is in the prompt. The model still misses it.</h1>
 
       <p class="lede">
-        Whether a model uses a fact depends less on whether you included it
-        than on where it landed. The same fact --- same words, same prompt
-        --- can be picked up reliably or missed entirely depending only on
-        where in the context it sits. That's the
+        The same fact --- same words, same prompt --- can be picked up
+        reliably or missed entirely, depending only on where it sits in the
+        context. That's the
         <a
           href="https://arxiv.org/abs/2307.03172"
           target="_blank"
           rel="noreferrer"
           >"lost in the middle" effect</a
-        >: position is doing work you probably assumed content was doing. Drag
-        the fact around below and see for yourself where it costs you.
+        >.
       </p>
 
       <section class="playground" aria-labelledby="playground-heading">
         <h2 id="playground-heading">Try it</h2>
+        <p class="prompt-question">
+          Which part of this prompt does the model actually weigh?
+        </p>
         <p>
-          Below is a context window: a row of chunks, one of them holding the
-          fact you need. Drag it to wherever you'd normally paste it ---
-          top, bottom, somewhere sensible in between --- and see what that
-          choice costs. Then stretch the context without moving the fact at
-          all.
+          Below is an expanded, realistic prompt --- the kind a retrieval
+          pipeline might assemble --- split into the chunks it's built from.
+          Beside each chunk is an illustrative attention weight for that
+          position. Hover, tap, or tab through the chunks to see how the
+          weight tracks position, not content.
+        </p>
+        <p class="caveat-inline">
+          These bars are an illustrative positional-weighting model inspired
+          by the paper below --- not attention weights measured from a real
+          model.
         </p>
 
-        <div class="controls">
-          <div class="control">
-            <label for="length">Context length: <output id="length-value" for="length">20</output> chunks</label>
-            <input type="range" id="length" min="4" max="40" step="2" value="20" />
+        <div class="viz" role="group" aria-label="LLM input chunks aligned with illustrative attention weighting">
+          <div class="viz-header" aria-hidden="true">
+            <span class="viz-header-input">LLM input</span>
+            <span class="viz-header-weight">Illustrative attention weighting</span>
           </div>
-          <div class="control">
-            <label for="position"
-              >Position of the key fact: chunk
-              <output id="position-value" for="position">1</output
-            ></label>
-            <input type="range" id="position" min="0" max="19" step="1" value="0" />
+
+          <div class="viz-rows">
+            <div class="viz-row viz-row-high" data-index="0">
+              <button type="button" class="viz-chunk" data-index="0" aria-describedby="viz-weight-0">
+                <span class="viz-chunk-num">1</span>
+                <span class="viz-chunk-text"
+                  >You are reviewing an internal incident report for a
+                  customer-facing outage. Critical instruction: your answer
+                  must begin with the exact incident reference code, quoted
+                  verbatim from the text below --- do not paraphrase
+                  it.</span
+                >
+              </button>
+              <div class="viz-bar" data-index="0">
+                <span class="viz-bar-track"><span class="viz-bar-fill" style="width: 91%"></span></span>
+                <span class="viz-bar-value" id="viz-weight-0">91% · High</span>
+              </div>
+            </div>
+
+            <div class="viz-row viz-row-medium" data-index="1">
+              <button type="button" class="viz-chunk" data-index="1" aria-describedby="viz-weight-1">
+                <span class="viz-chunk-num">2</span>
+                <span class="viz-chunk-text"
+                  >Background: the outage affected the checkout service for
+                  approximately ninety minutes during a routine deployment
+                  window on a Tuesday afternoon.</span
+                >
+              </button>
+              <div class="viz-bar" data-index="1">
+                <span class="viz-bar-track"><span class="viz-bar-fill" style="width: 79%"></span></span>
+                <span class="viz-bar-value" id="viz-weight-1">79% · Medium</span>
+              </div>
+            </div>
+
+            <div class="viz-lost-zone">
+              <span class="viz-lost-zone-label">Lost zone</span>
+
+              <div class="viz-row viz-row-low" data-index="2">
+                <button type="button" class="viz-chunk" data-index="2" aria-describedby="viz-weight-2">
+                  <span class="viz-chunk-num">3</span>
+                  <span class="viz-chunk-text"
+                    >Impact: an estimated 4,200 customers were unable to
+                    complete a purchase, and the support team logged 63
+                    related tickets within the first hour.</span
+                  >
+                </button>
+                <div class="viz-bar" data-index="2">
+                  <span class="viz-bar-track"><span class="viz-bar-fill" style="width: 71%"></span></span>
+                  <span class="viz-bar-value" id="viz-weight-2">71% · Low</span>
+                </div>
+              </div>
+
+              <div class="viz-row viz-row-low" data-index="3">
+                <button type="button" class="viz-chunk" data-index="3" aria-describedby="viz-weight-3">
+                  <span class="viz-chunk-num">4</span>
+                  <span class="viz-chunk-text"
+                    >Timeline: the first alert fired at 14:02, on-call
+                    engineering acknowledged at 14:06, and a rollback was
+                    initiated at 14:19.</span
+                  >
+                </button>
+                <div class="viz-bar" data-index="3">
+                  <span class="viz-bar-track"><span class="viz-bar-fill" style="width: 66%"></span></span>
+                  <span class="viz-bar-value" id="viz-weight-3">66% · Low</span>
+                </div>
+              </div>
+
+              <div class="viz-row viz-row-low" data-index="4" data-default="true">
+                <button type="button" class="viz-chunk" data-index="4" aria-describedby="viz-weight-4">
+                  <span class="viz-chunk-num">5</span>
+                  <span class="viz-chunk-text"
+                    >Reference: this incident is documented internally under
+                    incident reference <strong>INC-48291</strong>, filed by
+                    the on-call lead and cross-linked to the deployment
+                    ticket.</span
+                  >
+                </button>
+                <div class="viz-bar" data-index="4">
+                  <span class="viz-bar-track"><span class="viz-bar-fill" style="width: 64%"></span></span>
+                  <span class="viz-bar-value" id="viz-weight-4">64% · Low</span>
+                </div>
+              </div>
+
+              <div class="viz-row viz-row-low" data-index="5">
+                <button type="button" class="viz-chunk" data-index="5" aria-describedby="viz-weight-5">
+                  <span class="viz-chunk-num">6</span>
+                  <span class="viz-chunk-text"
+                    >Root cause: a configuration change to the payment
+                    gateway's connection pool was deployed without the
+                    accompanying feature flag, exhausting available
+                    connections under load.</span
+                  >
+                </button>
+                <div class="viz-bar" data-index="5">
+                  <span class="viz-bar-track"><span class="viz-bar-fill" style="width: 66%"></span></span>
+                  <span class="viz-bar-value" id="viz-weight-5">66% · Low</span>
+                </div>
+              </div>
+
+              <div class="viz-row viz-row-low" data-index="6">
+                <button type="button" class="viz-chunk" data-index="6" aria-describedby="viz-weight-6">
+                  <span class="viz-chunk-num">7</span>
+                  <span class="viz-chunk-text"
+                    >Remediation: the team restored the previous
+                    configuration, added a pre-deploy check for orphaned
+                    feature flags, and scheduled a follow-up load test.</span
+                  >
+                </button>
+                <div class="viz-bar" data-index="6">
+                  <span class="viz-bar-track"><span class="viz-bar-fill" style="width: 70%"></span></span>
+                  <span class="viz-bar-value" id="viz-weight-6">70% · Low</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="viz-row viz-row-medium" data-index="7">
+              <button type="button" class="viz-chunk" data-index="7" aria-describedby="viz-weight-7">
+                <span class="viz-chunk-num">8</span>
+                <span class="viz-chunk-text"
+                  >Stakeholders: the incident review was attended by
+                  engineering, support leadership, and the customer success
+                  team, who requested a written summary.</span
+                >
+              </button>
+              <div class="viz-bar" data-index="7">
+                <span class="viz-bar-track"><span class="viz-bar-fill" style="width: 78%"></span></span>
+                <span class="viz-bar-value" id="viz-weight-7">78% · Medium</span>
+              </div>
+            </div>
+
+            <div class="viz-row viz-row-high" data-index="8">
+              <button type="button" class="viz-chunk" data-index="8" aria-describedby="viz-weight-8">
+                <span class="viz-chunk-num">9</span>
+                <span class="viz-chunk-text"
+                  >Reminder: state the incident reference code first.
+                  Question: what is the incident reference code, and what is
+                  the recommended remediation step?</span
+                >
+              </button>
+              <div class="viz-bar" data-index="8">
+                <span class="viz-bar-track"><span class="viz-bar-fill" style="width: 89%"></span></span>
+                <span class="viz-bar-value" id="viz-weight-8">89% · High</span>
+              </div>
+            </div>
           </div>
         </div>
 
-        <!-- Static fallback matching the sliders' default values (length=20,
-             position=0) above, so a slow connection shows a correct first
-             paint instead of a blank row before main.ts runs setup(). -->
-        <div
-          id="chunks"
-          class="chunks"
-          role="img"
-          aria-label="Row of context chunks with the key fact highlighted"
-        >
-          <span class="chunk chunk-key"></span>
-          <span class="chunk"></span><span class="chunk"></span><span class="chunk"></span>
-          <span class="chunk"></span><span class="chunk"></span><span class="chunk"></span>
-          <span class="chunk"></span><span class="chunk"></span><span class="chunk"></span>
-          <span class="chunk"></span><span class="chunk"></span><span class="chunk"></span>
-          <span class="chunk"></span><span class="chunk"></span><span class="chunk"></span>
-          <span class="chunk"></span><span class="chunk"></span><span class="chunk"></span>
-          <span class="chunk"></span>
-        </div>
-
-        <p id="readout" class="readout" aria-live="polite">
-          Estimated recall at chunk 1 of 20: 87%
+        <!-- Static fallback matching the marked default row (chunk 5, the
+             buried reference code) above, so a slow connection shows a
+             correct first paint instead of a blank readout before main.ts
+             runs setup(). -->
+        <p id="viz-readout" class="readout result-low" aria-live="polite">
+          Selected: chunk 5 of 9 — illustrative weight 64% — low — Lost Zone.
         </p>
 
-        <figure class="chart-figure">
-          <svg
-            id="chart"
-            class="viz-root"
-            viewBox="0 0 400 160"
-            role="img"
-            aria-labelledby="chart-title chart-desc"
-          >
-            <title id="chart-title">Estimated recall by position</title>
-            <desc id="chart-desc">
-              A curve showing estimated recall accuracy across every position
-              in the current context length, with the current position marked.
-            </desc>
-            <line x1="16" y1="16" x2="16" y2="144" class="chart-axis" />
-            <line x1="16" y1="144" x2="384" y2="144" class="chart-axis" />
-          </svg>
-          <figcaption>
-            Estimated recall by position in a
-            <output id="length-value-2" for="length">20</output>-chunk context
-            --- the dip is the effect. The marked point is where you put the
-            fact.
-          </figcaption>
-        </figure>
+        <p class="transition-emphasis">Same fact. Same words. Different position.</p>
       </section>
 
       <section class="explainer" aria-labelledby="why-heading">
@@ -129,16 +236,29 @@
           as more documents were added.
         </p>
         <p class="caveat">
-          The curve you just moved is hand-tuned and illustrative, not the
-          paper's own measurements --- exact numbers vary by model, task and prompt, and
-          the paper doesn't publish a single curve you could copy in here
-          honestly. What does reliably hold, across the models it and later
-          work have tested, is the shape: worse in the middle, a touch worse
-          at the very end than the very start, and worse again as the
-          context grows. If you're deciding where to put the one fact a
-          model absolutely has to use, that shape is the part worth keeping
-          in your head --- and if you only get one edge, make it the start.
+          The weights you just explored are a hand-tuned, illustrative
+          positional-weighting model, not attention weights measured from
+          any real model or the paper's own numbers --- exact figures vary
+          by model, task and prompt, and the paper doesn't publish a single
+          curve you could copy in here honestly. What does reliably hold,
+          across the models it and later work have tested, is the shape:
+          worse in the middle, a touch worse at the very end than the very
+          start, and worse again as the context grows. If you're deciding
+          where to put the one fact a model absolutely has to use, that
+          shape is the part worth keeping in your head --- and if you only
+          get one edge, make it the start.
         </p>
+      </section>
+
+      <section class="practice" aria-labelledby="practice-heading">
+        <h2 id="practice-heading">What to do in practice</h2>
+        <ul>
+          <li>Put critical instructions near the beginning of the prompt.</li>
+          <li>Repeat essential constraints near the end.</li>
+          <li>Remove irrelevant context before you send it.</li>
+          <li>Retrieve fewer, more relevant chunks rather than more marginal ones.</li>
+          <li>Ask the model to restate critical constraints before it answers.</li>
+        </ul>
       </section>
     </main>
     <script type="module" src="./main.ts"></script>

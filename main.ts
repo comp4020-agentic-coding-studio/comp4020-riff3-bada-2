@@ -1,10 +1,11 @@
-// The core mechanic: given where a fact sits in a context window and how
-// long that window is, estimate how reliably a model recalls it. This is a
-// hand-tuned illustrative model of the U-shaped "lost in the middle" effect
-// (Liu et al. 2023, https://arxiv.org/abs/2307.03172) — not a reproduction
-// of the paper's own numbers. See the caveat in index.html.
+// The core mechanic: given where a chunk sits in a prompt and how many
+// chunks the prompt has, estimate an illustrative positional attention
+// weight for it. This is a hand-tuned model of the U-shaped "lost in the
+// middle" effect (Liu et al. 2023, https://arxiv.org/abs/2307.03172) — not
+// a reproduction of the paper's own numbers, and not real attention
+// weights measured from any model. See the caveat in index.html.
 
-/** Recall estimate (0..1) for a fact at `position` (0-based) in a context of `length` chunks. */
+/** Illustrative weight (0..1) for a chunk at `position` (0-based) in a prompt of `length` chunks. */
 export function accuracyForPosition(position: number, length: number): number {
   const normalized = length <= 1 ? 0.5 : position / (length - 1);
   const shapeU = 1 - 4 * normalized * (1 - normalized); // 1 at either edge, 0 at the exact middle
@@ -19,7 +20,7 @@ export function accuracyForPosition(position: number, length: number): number {
   return floor + (peak - floor) * edgeBoost;
 }
 
-/** The full recall curve across every position in a context of `length` chunks. */
+/** The full weight curve across every position in a prompt of `length` chunks. */
 export function curveForLength(length: number): number[] {
   return Array.from({ length }, (_, position) => accuracyForPosition(position, length));
 }
@@ -28,143 +29,90 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-/** Index of the center in `centers` closest to `x` — the pure math behind dragging the key chunk. */
-export function indexOfNearestCenter(centers: number[], x: number): number {
-  let bestIndex = 0;
-  let bestDistance = Infinity;
-  centers.forEach((center, index) => {
-    const distance = Math.abs(center - x);
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      bestIndex = index;
-    }
-  });
-  return bestIndex;
+export type RecallCategory = "high" | "medium" | "low";
+
+/**
+ * Where a position's weight falls relative to the *current* curve's own
+ * best and worst case, not a fixed percentage — the U-shape's floor and
+ * peak both shift with prompt length (see `accuracyForPosition`), so a
+ * fixed threshold like "under 50% is low" would stop meaning "the lost
+ * zone" once the prompt got long enough to drag the whole curve down.
+ */
+export function categoryForPosition(position: number, length: number): RecallCategory {
+  const curve = curveForLength(length);
+  const min = Math.min(...curve);
+  const max = Math.max(...curve);
+  const range = max - min;
+  const t = range === 0 ? 1 : (accuracyForPosition(position, length) - min) / range;
+  if (t >= 0.66) return "high";
+  if (t >= 0.33) return "medium";
+  return "low";
+}
+
+function categoryLabel(category: RecallCategory): string {
+  if (category === "high") return "high";
+  if (category === "medium") return "medium";
+  return "low — Lost Zone";
 }
 
 function toPercent(value: number): string {
   return `${Math.round(value * 100)}%`;
 }
 
-/** Where `oldPosition` (0-based, out of `oldLength`) lands in a context resized to `newLength`, keeping its relative place (start stays start, end stays end) rather than its raw index — so stretching the context doesn't itself drag the fact toward the middle. */
-export function rescalePosition(oldPosition: number, oldLength: number, newLength: number): number {
-  const normalized = oldLength <= 1 ? 0 : oldPosition / (oldLength - 1);
-  return Math.round(normalized * (newLength - 1));
-}
-
-/** Wires the sliders, chunk row, readout and chart to the recall model. Exported so tests can drive it against a JSDOM document without a real browser. */
+/**
+ * Wires the prompt-chunk / attention-bar rows to the readout: hovering or
+ * focusing a chunk's button or its bar highlights both (transient); clicking
+ * or activating a chunk's button selects it (persistent) and updates the
+ * readout with its position and illustrative weight. Exported so tests can
+ * drive it against a JSDOM document without a real browser.
+ */
 export function setup(doc: Document): void {
-  const lengthInput = doc.getElementById("length") as HTMLInputElement | null;
-  const positionInput = doc.getElementById("position") as HTMLInputElement | null;
-  const lengthValue = doc.getElementById("length-value");
-  const lengthValue2 = doc.getElementById("length-value-2");
-  const positionValue = doc.getElementById("position-value");
-  const chunks = doc.getElementById("chunks");
-  const readout = doc.getElementById("readout");
-  const chart = doc.getElementById("chart");
+  const rows = Array.from(doc.querySelectorAll<HTMLElement>(".viz-row"));
+  const readout = doc.getElementById("viz-readout");
+  if (rows.length === 0 || !readout) return;
 
-  if (!lengthInput || !positionInput || !chunks || !readout || !chart) return;
+  const length = rows.length;
+  const defaultIndex = rows.findIndex((row) => row.dataset.default === "true");
+  let selectedIndex = defaultIndex >= 0 ? defaultIndex : Math.floor((length - 1) / 2);
+  let hoverIndex: number | null = null;
 
-  function render(): void {
-    if (!lengthInput || !positionInput || !chunks || !readout || !chart) return;
-
-    const length = Number(lengthInput.value);
-    positionInput.max = String(length - 1);
-    const position = Math.min(Number(positionInput.value), length - 1);
-    positionInput.value = String(position);
-
-    if (lengthValue) lengthValue.textContent = String(length);
-    if (lengthValue2) lengthValue2.textContent = String(length);
-    if (positionValue) positionValue.textContent = String(position + 1);
-
-    chunks.innerHTML = "";
-    for (let i = 0; i < length; i++) {
-      const chunk = doc.createElement("span");
-      chunk.className = i === position ? "chunk chunk-key" : "chunk";
-      chunks.appendChild(chunk);
-    }
-
-    const accuracy = accuracyForPosition(position, length);
-    readout.textContent = `Estimated recall at chunk ${position + 1} of ${length}: ${toPercent(accuracy)}`;
-
-    renderChart(chart, curveForLength(length), position);
-  }
-
-  lengthInput.addEventListener("input", () => {
-    if (!lengthInput || !positionInput) return;
-    const oldLength = Number(positionInput.max) + 1;
-    const oldPosition = Number(positionInput.value);
-    const newLength = Number(lengthInput.value);
-    // Widen `max` before assigning the rescaled value — a range input clamps
-    // an assigned value to its *current* max, so setting the new value first
-    // would silently clamp it back to the old range.
-    positionInput.max = String(newLength - 1);
-    positionInput.value = String(rescalePosition(oldPosition, oldLength, newLength));
-    render();
-  });
-  positionInput.addEventListener("input", render);
-
-  // The row of chunks is draggable too: press anywhere on it and the key
-  // chunk jumps to (then tracks) the nearest chunk under the pointer, so the
-  // "drag it around" copy is a literal instruction, not just a metaphor for
-  // the slider.
-  function setPositionFromPointer(clientX: number): void {
-    if (!chunks || !positionInput) return;
-    const centers = Array.from(chunks.children).map((el) => {
-      const rect = (el as HTMLElement).getBoundingClientRect();
-      return rect.left + rect.width / 2;
+  function applyHighlight(): void {
+    const active = hoverIndex ?? selectedIndex;
+    rows.forEach((row, index) => {
+      row.classList.toggle("viz-row-hover", index === active);
+      row.classList.toggle("viz-row-selected", index === selectedIndex);
     });
-    if (centers.length === 0) return;
-    const index = indexOfNearestCenter(centers, clientX);
-    if (index === Number(positionInput.value)) return;
-    positionInput.value = String(index);
-    render();
   }
 
-  let dragging = false;
-  chunks.addEventListener("pointerdown", (event) => {
-    dragging = true;
-    chunks.setPointerCapture(event.pointerId);
-    setPositionFromPointer(event.clientX);
+  function select(index: number): void {
+    if (!readout) return;
+    selectedIndex = index;
+    const accuracy = accuracyForPosition(index, length);
+    const category = categoryForPosition(index, length);
+    readout.textContent = `Selected: chunk ${index + 1} of ${length} — illustrative weight ${toPercent(accuracy)} — ${categoryLabel(category)}.`;
+    readout.classList.remove("result-high", "result-medium", "result-low");
+    readout.classList.add(`result-${category}`);
+    applyHighlight();
+  }
+
+  function hover(index: number | null): void {
+    hoverIndex = index;
+    applyHighlight();
+  }
+
+  rows.forEach((row, index) => {
+    const chunkButton = row.querySelector<HTMLButtonElement>(".viz-chunk");
+    const bar = row.querySelector<HTMLElement>(".viz-bar");
+    chunkButton?.addEventListener("click", () => select(index));
+    chunkButton?.addEventListener("mouseenter", () => hover(index));
+    chunkButton?.addEventListener("mouseleave", () => hover(null));
+    chunkButton?.addEventListener("focus", () => hover(index));
+    chunkButton?.addEventListener("blur", () => hover(null));
+    bar?.addEventListener("mouseenter", () => hover(index));
+    bar?.addEventListener("mouseleave", () => hover(null));
   });
-  chunks.addEventListener("pointermove", (event) => {
-    if (dragging) setPositionFromPointer(event.clientX);
-  });
-  chunks.addEventListener("pointerup", () => {
-    dragging = false;
-  });
-  chunks.addEventListener("pointercancel", () => {
-    dragging = false;
-  });
 
-  render();
-}
-
-const CHART_WIDTH = 400;
-const CHART_HEIGHT = 160;
-const CHART_PAD = 16;
-
-function renderChart(svg: Element, curve: number[], position: number): void {
-  const plotWidth = CHART_WIDTH - CHART_PAD * 2;
-  const plotHeight = CHART_HEIGHT - CHART_PAD * 2;
-  const xFor = (i: number) => CHART_PAD + (curve.length <= 1 ? plotWidth / 2 : (i / (curve.length - 1)) * plotWidth);
-  const yFor = (v: number) => CHART_PAD + (1 - v) * plotHeight;
-
-  const points = curve.map((v, i) => `${xFor(i)},${yFor(v)}`).join(" ");
-  const currentX = xFor(position);
-  const currentY = yFor(curve[position] ?? 0);
-
-  svg.innerHTML = `
-    <title id="chart-title">Estimated recall by position</title>
-    <desc id="chart-desc">
-      A curve showing estimated recall accuracy across every position
-      in the current context length, with the current position marked.
-    </desc>
-    <line x1="${CHART_PAD}" y1="${CHART_PAD}" x2="${CHART_PAD}" y2="${CHART_HEIGHT - CHART_PAD}" class="chart-axis" />
-    <line x1="${CHART_PAD}" y1="${CHART_HEIGHT - CHART_PAD}" x2="${CHART_WIDTH - CHART_PAD}" y2="${CHART_HEIGHT - CHART_PAD}" class="chart-axis" />
-    <polyline points="${points}" class="chart-line" fill="none" />
-    <circle cx="${currentX}" cy="${currentY}" r="6" class="chart-dot" />
-  `;
+  select(selectedIndex);
 }
 
 if (typeof document !== "undefined") {
